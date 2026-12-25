@@ -11,9 +11,10 @@
     --type: "American Typewriter", "Courier New", Courier, monospace;
   }
   h1, .label, .value, .genre-main, .songname, #drop .big, #drop button, .again { font-family: var(--type); }
-  h1 { font-size: 46px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; line-height: 1; margin: 1.3em 0 2.4em 0.7em !important; }
-  .lens-word { position: relative; display: inline-block; margin-right: 0.32em; }
-  .lens-word svg { position: absolute; left: calc(50% - 2.5em); top: calc(50% - 2.5em); width: 5em; height: 5em; pointer-events: none; overflow: visible; }
+  h1 { font-size: 46px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; line-height: 1; margin: 1.9em 0 2.8em 0.85em !important; }
+  /* "Song" is drawn bigger, as if seen through the magnifying glass */
+  .lens-word { position: relative; display: inline-block; font-size: 1.3em; letter-spacing: -0.02em; margin-right: 0.42em; }
+  .lens-word svg { position: absolute; left: calc(50% - 2.4em); top: calc(50% - 2.4em); width: 4.8em; height: 4.8em; pointer-events: none; overflow: visible; }
   .card, #drop { border-color: #111; }
   .card { box-shadow: 4px 4px 0 #111; }
   #drop { border-style: dashed; border-color: #777; }
@@ -56,7 +57,8 @@
   .meter { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 8px 0 6px; }
   .meter > div { height: 100%; background: var(--good); }
   .again { display: block; margin: 28px auto 0; font: inherit; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 999px; padding: 8px 22px; cursor: pointer; }
-  .help { margin-top: 40px; font-size: 14px; color: var(--muted); }
+  .foot { margin-top: 44px; font-size: 12px; color: var(--muted); text-align: center; }
+  .foot p { margin: 4px 0; }
   .help summary { cursor: pointer; font-weight: 600; }
   .error { color: var(--accent); }
   .grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important; }
@@ -140,19 +142,10 @@
 
   <section id="results"></section>
 
-  <details class="help">
-    <summary>How accurate is this?</summary>
-    <p><b>Tempo</b> is usually right, but sometimes it reads half or double speed (like 70 instead of 140). Both are given when that's possible.<br>
-    <b>Key</b> is usually right. It sometimes mixes up keys that share the same notes, like C major and A minor.<br>
-    <b>Time signature</b> is the hardest part. Most songs are 4/4. It can also spot 3/4 (waltz time), but treat it as a best guess.<br>
-    <b>Genre</b> comes from an AI model trained on millions of songs. The percentages show how well the song matches each style. They don't add up to 100.<br>
-    <b>Chords</b> are simplified to plain major and minor chords (so a C7 or Cmaj7 shows as C). Fast chord changes or busy arrangements can confuse it.<br>
-    <b>Song map</b> sections are found by spotting where the sound changes and which parts repeat. The loudest repeating part is called the chorus. It's a best guess, and some songs won't fit the pattern.<br>
-    <b>Deep scrub test</b> listens closely for clicks, pops, crackle, static, hiss, clipping and dropouts. It's careful not to cry wolf, so very faint problems can slip by, and a sharp sound that's meant to be there (like a snare or a rim tap) can now and then be flagged. Which instrument it blames is a best guess based on what's playing at that moment. Click a time to hear it for yourself.<br>
-    <b>Instruments</b> is the roughest guess of all. It's good at spotting obvious things like vocals, drums, guitar, piano and synthesizers, but it often misses quieter instruments or mixes up similar ones (like violin and viola).</p>
+  <footer class="foot">
     <p>Everything happens right on this device. Your songs are never uploaded anywhere.</p>
-    <p style="font-size:12px">Built with Essentia.js and the Discogs-EffNet model (Music Technology Group, Universitat Pompeu Fabra, CC BY-NC-ND 4.0), and ONNX Runtime Web.</p>
-  </details>
+    <p>Built with Essentia.js and the Discogs-EffNet model (Music Technology Group, Universitat Pompeu Fabra, CC BY-NC-ND 4.0), and ONNX Runtime Web.</p>
+  </footer>
 </main>
 
 <script src="assets/essentia-wasm.web.js"></script>
