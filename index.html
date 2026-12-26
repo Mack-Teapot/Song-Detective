@@ -91,6 +91,16 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .chip { font: inherit; font-size: 14px; border: 1px solid #111; background: #fff; color: #111; border-radius: 999px; padding: 3px 10px; cursor: pointer; }
   .chip:hover { background: #111; color: #fff; }
+  .hit-score { display: flex; align-items: center; gap: 16px; margin: 14px 0 6px; }
+  .hit-num { font-family: var(--type); font-weight: 700; font-size: 52px; line-height: 1; }
+  .hit-num small { font-size: 18px; color: var(--muted); }
+  .hit-meter { height: 10px; border: 1px solid #111; border-radius: 5px; overflow: hidden; max-width: 360px; margin: 6px 0 4px; }
+  .hit-meter > div { height: 100%; background: #111; }
+  .hit-group { font-family: var(--type); font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: .6px; margin: 18px 0 2px; }
+  .hit-item { border-top: 1px solid var(--line); padding: 8px 0 4px; }
+  .hit-item b { font-family: var(--type); font-size: 17px; }
+  .hit-item p { margin: 3px 0; font-size: 15px; }
+  .hit-mark { display: inline-block; width: 22px; font-weight: 700; }
   @media (max-width: 560px) {
     main { padding: 20px 14px 48px; }
     h1 { font-size: 31px !important; }
@@ -992,6 +1002,196 @@
   }
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+  // ---------- hit test ----------
+  // What the big hits in each genre usually have in common. These are rules of thumb
+  // from how popular songs are typically made, not a list of real songs.
+  // bpm/len/lufs = [low, high]; intro/hook = seconds; vocals/beat/low: 2 = expected, 1 = common, 0 = optional
+  const HIT_PROFILES = {
+    "Pop": { who: "pop", bpm: [90, 130], len: [150, 215], intro: 10, hook: 45, lufs: [-10, -6], vocals: 2, beat: 2, low: 1, loop: true },
+    "Hip Hop": { who: "hip-hop", bpm: [75, 100], len: [140, 215], intro: 8, hook: 40, lufs: [-10, -6], vocals: 2, beat: 2, low: 2, loop: true },
+    "Electronic": { who: "electronic", bpm: [115, 130], len: [150, 225], intro: 15, hook: 60, lufs: [-9, -5], vocals: 1, beat: 2, low: 2, loop: true },
+    "Rock": { who: "rock", bpm: [100, 150], len: [180, 255], intro: 20, hook: 60, lufs: [-11, -7], vocals: 2, beat: 2, low: 1, loop: true },
+    "Funk / Soul": { who: "R&B and soul", bpm: [65, 115], len: [170, 240], intro: 15, hook: 50, lufs: [-11, -7], vocals: 2, beat: 2, low: 2, loop: true },
+    "Folk, World, & Country": { who: "country and folk", bpm: [75, 130], len: [170, 230], intro: 15, hook: 50, lufs: [-12, -8], vocals: 2, beat: 1, low: 1, loop: true },
+    "Latin": { who: "Latin", bpm: [88, 130], len: [160, 230], intro: 10, hook: 40, lufs: [-9, -6], vocals: 2, beat: 2, low: 2, loop: true },
+    "Reggae": { who: "reggae", bpm: [70, 100], len: [180, 240], intro: 15, hook: 45, lufs: [-12, -8], vocals: 2, beat: 2, low: 2, loop: true },
+    "Blues": { who: "blues", bpm: [60, 130], len: [180, 300], intro: 20, hook: 60, lufs: [-14, -9], vocals: 2, beat: 1, low: 1, loop: false },
+    "Jazz": { who: "jazz", bpm: [60, 200], len: [180, 330], intro: 25, hook: null, lufs: [-18, -11], vocals: 0, beat: 1, low: 0, loop: false },
+    "Classical": { who: "classical", bpm: null, len: [120, 360], intro: null, hook: null, lufs: [-24, -14], vocals: 0, beat: 0, low: 0, loop: false },
+    "Stage & Screen": { who: "soundtrack", bpm: null, len: [120, 240], intro: 20, hook: 60, lufs: [-18, -10], vocals: 0, beat: 0, low: 0, loop: false }
+  };
+  // tempo ranges for styles that have a well-known "home" tempo
+  const STYLE_BPM = {
+    "House": [118, 128], "Deep House": [118, 125], "Tech House": [122, 128], "Progressive House": [124, 130], "Electro House": [125, 130],
+    "Techno": [125, 140], "Minimal Techno": [123, 132], "Trance": [130, 140], "Progressive Trance": [128, 136], "Psy-Trance": [138, 148],
+    "Drum n Bass": [165, 178], "Jungle": [160, 175], "Dubstep": [138, 142], "Hardstyle": [145, 155], "UK Garage": [128, 136],
+    "Tropical House": [100, 115], "Eurodance": [130, 145], "Disco": [110, 130], "Nu-Disco": [110, 125], "Synth-pop": [100, 130],
+    "Dance-pop": [110, 130], "Trap": [130, 160], "Boom Bap": [85, 98], "Reggaeton": [88, 100], "Dancehall": [90, 110],
+    "Afrobeat": [100, 120], "Downtempo": [80, 105], "Trip Hop": [70, 100], "Ballad": [60, 85], "Punk": [150, 200], "Pop Punk": [150, 190],
+    "Heavy Metal": [100, 160], "Thrash": [160, 220], "Soul": [70, 110], "Contemporary R&B": [60, 100], "Neo Soul": [70, 100],
+    "Country": [75, 130], "Bossanova": [110, 140], "Salsa": [160, 220], "Ska": [140, 180], "Roots Reggae": [70, 95]
+  };
+  const HIT_WORDS = { add: "Try adding", remove: "Try removing or trimming", change: "Try changing" };
+
+  function runHit(r) {
+    const g = r.genre, main = g.main;
+    const p = HIT_PROFILES[main] || HIT_PROFILES["Pop"];
+    const who = HIT_PROFILES[main] ? p.who : "pop";
+    const topStyle = g.top[0] && g.top[0].genre === main ? g.top[0].style : null;
+    const items = [];
+    const put = (kind, w, s, title, text, t) => items.push({ kind, w, s, title, text, t });
+    const dur = r.duration, short = dur < 100;
+    const secs = r.sections || [];
+    const instP = (lab) => { const i = g.instLabels ? g.instLabels.indexOf(lab) : -1; return i >= 0 ? g.instAvg[i] : 0; };
+
+    // 1. getting started: intro length and when the singing comes in
+    const introEnd = secs.length > 1 && secs[0].label === "Intro" ? secs[0].end : 0;
+    const voice = instP("voice");
+    let vocalIn = null;
+    if (g.instTimeline && g.instLabels) {
+      const vi = g.instLabels.indexOf("voice");
+      const hit = vi >= 0 ? g.instTimeline.find((x) => x.p[vi] > 0.3) : null;
+      if (hit) vocalIn = Math.max(0, hit.t - 2);
+    }
+    if (p.intro != null) {
+      const late = introEnd > p.intro + 3;
+      if (late) put("remove", 2, Math.max(0, 1 - (introEnd - p.intro) / 25), "Shorten the intro",
+        `It takes ${fmtTime(introEnd)} before the song really gets going. Big ${who} hits usually get going within about ${p.intro} seconds, because a lot of listeners decide in the first few seconds whether to skip.`, 0);
+      else put("good", 2, 1, "Gets going fast", introEnd > 1 ? `The intro is short (${fmtTime(introEnd)}), just like most ${who} hits.` : `It gets straight into it, with no long intro.`);
+    }
+
+    // 2. the chorus: does it have one, how soon, how often
+    const choruses = secs.filter((s) => s.label === "Chorus");
+    if (p.hook != null) {
+      if (!choruses.length) {
+        put("add", 3, short ? 0.4 : 0, "Add a big, catchy chorus",
+          short ? `In this short clip there's no part that clearly comes back as a chorus. ${cap(who)} hits are built around a catchy chorus that repeats, so make sure the full song has one.`
+            : `There's no part that clearly comes back as a chorus. Nearly every ${who} hit is built around a catchy, easy-to-sing chorus that comes back 3 or more times.`);
+      } else {
+        const first = choruses[0].start;
+        if (first > p.hook + 5) put("change", 3, Math.max(0, 1 - (first - p.hook) / 45), "Get to the chorus sooner",
+          `The chorus first arrives at ${fmtTime(first)}. In ${who} hits it usually lands by about ${fmtTime(p.hook)}. Try a shorter first verse, or even start the song with the chorus.`, first);
+        else put("good", 3, 1, "The chorus arrives early", `The chorus kicks in at ${fmtTime(first)}, right on time for ${who} hits.`, first);
+        if (!short) {
+          if (choruses.length >= 3) put("good", 1.5, 1, "The chorus keeps coming back", `It comes around ${choruses.length} times, so it has a chance to stick in people's heads.`);
+          else put("add", 1.5, choruses.length === 2 ? 0.5 : 0.2, "Repeat the chorus more",
+            `The chorus only comes around ${choruses.length === 1 ? "once" : "twice"}. Hits usually repeat it at least 3 times, often with a double chorus at the end.`);
+        }
+      }
+    }
+
+    // 3. does the chorus lift above the verses?
+    const buf = r.buffer;
+    if (buf && choruses.length && secs.some((s) => /^Verse/.test(s.label))) {
+      const sr = buf.sampleRate, chs = [];
+      for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+      const rmsDb = (list) => {
+        let e = 0, n = 0;
+        for (const s of list) {
+          const a = Math.floor(s.start * sr), b = Math.min(chs[0].length, Math.floor(s.end * sr));
+          for (const x of chs) for (let i = a; i < b; i += 4) { e += x[i] * x[i]; n++; }
+        }
+        return 10 * Math.log10(e / Math.max(1, n) + 1e-12);
+      };
+      const lift = rmsDb(choruses) - rmsDb(secs.filter((s) => /^Verse/.test(s.label)));
+      if (lift >= 1.5) put("good", 2, 1, "The chorus lifts", `The chorus is bigger than the verses (about ${lift.toFixed(1)} dB louder), so it feels like a payoff.`);
+      else put("add", 2, lift >= 0.5 ? 0.5 : 0.1, "Make the chorus bigger",
+        `The chorus isn't much bigger than the verses. Hits usually lift into the chorus: add backing vocals or harmonies, an extra instrument layer, or let the drums open up.`, choruses[0].start);
+    }
+
+    // 4. length
+    if (!short) {
+      const [lo, hi] = p.len;
+      if (dur > hi + 10) put("remove", 2, Math.max(0, 1 - (dur - hi) / 90), "Trim it down",
+        `It's ${fmtTime(dur)} long. Most ${who} hits run ${fmtTime(lo)}–${fmtTime(hi)}. Shorten the intro or outro, or cut a section that repeats.`);
+      else if (dur < lo - 10) put("add", 2, Math.max(0, 1 - (lo - dur) / 60), "Make it a little longer",
+        `It's only ${fmtTime(dur)}. Most ${who} hits run ${fmtTime(lo)}–${fmtTime(hi)}. Another verse or one more chorus would fill it out.`);
+      else put("good", 2, 1, "Right length", `At ${fmtTime(dur)} it's right where most ${who} hits land (${fmtTime(lo)}–${fmtTime(hi)}).`);
+    }
+
+    // 5. tempo (a song can be felt at half or double speed, so try those too)
+    const range = (topStyle && STYLE_BPM[topStyle]) || p.bpm;
+    if (range) {
+      const what = topStyle && STYLE_BPM[topStyle] ? topStyle : who;
+      const bpm = Math.round(r.bpm);
+      const cands = [bpm, bpm * 2, Math.round(bpm / 2)];
+      const dist = (b) => (b < range[0] ? range[0] - b : b > range[1] ? b - range[1] : 0);
+      const best = cands.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+      const d = dist(best);
+      if (d <= 3) put("good", 2, 1, "Hit tempo", `${bpm} BPM${best !== bpm ? ` (felt as ${best})` : ""} is in the sweet spot for ${what} hits (${range[0]}–${range[1]} BPM).`);
+      else put("change", 2, Math.max(0, 1 - d / 25), best < range[0] ? "Speed it up" : "Slow it down",
+        `It's ${bpm} BPM. ${cap(what)} hits usually sit around ${range[0]}–${range[1]} BPM, so try ${best < range[0] ? "nudging it faster" : "easing it back a bit"}.`);
+    }
+
+    // 6. vocals
+    if (p.vocals) {
+      const strong = voice >= 0.25, some = voice >= 0.1;
+      if (strong) {
+        const lateVox = vocalIn != null && p.intro != null && vocalIn > p.intro + 12;
+        if (lateVox) put("change", 2, 0.5, "Bring the vocals in sooner", `The singing doesn't really start until about ${fmtTime(vocalIn)}. In ${who} hits the voice usually comes in within the first ${p.intro + 5} seconds or so.`, vocalIn);
+        else put("good", p.vocals === 2 ? 3 : 1, 1, "Clear lead vocal", `There's a clear lead vocal, which ${p.vocals === 2 ? `almost every ${who} hit has` : "a lot of the biggest hits have"}.`);
+      } else if (some) put("change", p.vocals === 2 ? 3 : 1, 0.5, "Bring the vocals forward",
+        `The vocals are there but sit back in the mix. In ${who} hits the lead vocal is the loudest, clearest thing you hear.`);
+      else put("add", p.vocals === 2 ? 3 : 1, 0, p.vocals === 2 ? "Add vocals" : "Think about a vocal hook",
+        p.vocals === 2 ? `It doesn't hear a lead singer. Almost every ${who} hit has a lead vocal with a catchy line people can sing along to.`
+          : `It doesn't hear much singing, if any. Plenty of the biggest ${who} hits have a vocal hook or a chopped-up vocal sample that people remember.`);
+    }
+
+    // 7. beat and low end
+    const beat = Math.max(instP("drums"), instP("drummachine"), instP("beat"));
+    if (p.beat === 2) {
+      if (beat >= 0.2) put("good", 2, 1, "Solid beat", `The drums or beat come through clearly, which ${who} hits rely on.`);
+      else put("add", 2, beat >= 0.1 ? 0.5 : 0, "Add a stronger beat", `The drums or beat don't come through strongly. ${cap(who)} hits are driven by a punchy beat you can feel.`);
+    }
+    if (p.low && buf) {
+      const m = buf.getChannelData(0), sr = buf.sampleRate, N = 4096;
+      let lowE = 0, allE = 0;
+      const W = 60;
+      for (let k = 0; k < W; k++) {
+        const st = Math.floor((k + 0.5) / W * (m.length - N));
+        const bp = bandPower(m, sr, st, N);
+        lowE += bp.low; allE += bp.low + bp.mid + bp.high;
+      }
+      const share = lowE / allE;
+      r.lowShare = share;
+      if (share < (p.low === 2 ? 0.35 : 0.2)) put("add", p.low === 2 ? 1.5 : 1, share < 0.2 ? 0 : 0.5, "Add more low end",
+        `It sounds a little thin at the bottom. ${cap(who)} hits usually have a big, full bass and kick drum.`);
+      else if (p.low === 2) put("good", 1.5, 1, "Big low end", `The bass and kick have the weight ${who} hits usually have.`);
+    }
+
+    // 8. chords: hits usually repeat a short, catchy loop
+    if (p.loop && r.loop && r.loop.chords.length) {
+      const loopTxt = r.loop.chords.map(chordName).join(" – ");
+      const used = new Set(r.chords.filter((c) => c.chord >= 0 && c.end - c.start > 1).map((c) => c.chord)).size;
+      if (r.loop.count >= 3 && r.loop.chords.length <= 4) put("good", 2, 1, "Catchy chord loop", `It repeats one short pattern (${loopTxt}) ${r.loop.count} times. Most modern hits are built on a loop like that.`);
+      else if (used > 7) put("remove", 2, 0.3, "Simplify the chords", `It uses a lot of different chords (about ${used}). Most hits stick to 3 or 4 chords that repeat.`);
+      else put("change", 2, 0.5, "Settle on a repeating chord loop", `The chords don't settle into one pattern that repeats. Most hits loop the same 3 or 4 chords, like ${loopTxt}.`);
+    }
+
+    // 9. a change-up before the last chorus
+    if (!short && dur > 150 && p.hook != null && !secs.some((s) => s.label === "Bridge") && new Set(secs.map((s) => s.label.replace(/ \d+$/, ""))).size <= 3)
+      put("add", 0.5, 0.5, "Add a bridge or breakdown", `A short bridge or breakdown before the last chorus keeps things fresh and makes that final chorus hit harder.`);
+
+    // 10. loudness of the finished mix
+    const [llo, lhi] = p.lufs, lufs = r.lufs;
+    if (lufs < llo - 1.5) put("change", 1.5, Math.max(0, 1 - (llo - lufs) / 8), "Master it louder",
+      `It's mixed at ${lufs.toFixed(1)} LUFS. Finished ${who} hits are usually around ${llo} to ${lhi} LUFS. A mastering limiter would bring it up.`);
+    else if (lufs > lhi + 1.5) put("remove", 1.5, 0.5, "Ease off the loudness",
+      `It's squashed very loud (${lufs.toFixed(1)} LUFS). That can sound harsh and tiring, and streaming apps turn very loud songs down anyway.`);
+    else put("good", 1.5, 1, "Loudness on target", `At ${lufs.toFixed(1)} LUFS it's about as loud as finished ${who} hits.`);
+
+    // 11. glitches from the deep scrub test, if it has been run
+    if (r.scrub) {
+      const bad = r.scrub.filter((i) => i.sev !== "Minor");
+      if (bad.length) put("remove", 1, 0, "Clean up the glitches", `The deep scrub test found ${bad.map((i) => i.title.toLowerCase()).join(", ")}. Hits sound spotless, so fix those first.`, bad[0].times[0]);
+    }
+
+    let tw = 0, ts = 0;
+    for (const it of items) { tw += it.w; ts += it.w * it.s; }
+    const score = Math.round(100 * ts / Math.max(1e-9, tw));
+    return { score, items, who, main, topStyle, short };
+  }
+
   async function genreOf(eng, mono16k, progress) {
     const { essentia, ort, session, labels } = eng;
     const FRAME = 512, HOP = 256, PATCH = 128, PHOP = 62, BANDS = 96;
@@ -1209,6 +1409,12 @@
           <button type="button" class="scrub-btn" id="scrubBtn">Run deep scrub test</button>
           <div id="scrubOut"></div>
         </div>` : "";
+    const hitCard = `
+        <div class="card wide" id="hitCard"><div class="label">Hit test</div>
+          <div class="note">Compares the song with what the big hits in its genre (${esc(g.main)}) usually have in common, like how fast they get going, the chorus, tempo, length and sound, then suggests what to add or remove to give it a better shot at being a hit.</div>
+          <button type="button" class="scrub-btn" id="hitBtn">Run hit test</button>
+          <div id="hitOut"></div>
+        </div>`;
 
     resultsEl.innerHTML = `
       <p class="songname">${esc(r.name)}</p>
@@ -1216,6 +1422,7 @@
       <div class="grid">
         ${mapCard}
         ${scrubCard}
+        ${hitCard}
         <div class="card"><div class="label">Key</div><div class="value">${esc(keyName)}</div>
           <div class="note">${keyConf}${rel ? ` · shares its notes with ${esc(rel)}` : ""}</div></div>
         <div class="card"><div class="label">Tempo</div><div class="value">${bpm} BPM</div>
@@ -1236,6 +1443,7 @@
     $("again").onclick = () => { stopAudio(); resultsEl.style.display = "none"; window.scrollTo({ top: 0, behavior: "smooth" }); $("file").click(); };
     setupPlayer(r);
     if (r.buffer) $("scrubBtn").onclick = () => startScrub(r);
+    $("hitBtn").onclick = () => startHit(r);
     resultsEl.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -1279,6 +1487,48 @@
       ${html}`;
     out.querySelectorAll(".chip").forEach((c) => (c.onclick = () => { if (seekTo) seekTo(Math.max(0, +c.dataset.t - 1.5)); }));
     if (redraw) redraw();
+  }
+
+  async function startHit(r) {
+    const btn = $("hitBtn"), out = $("hitOut");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true; btn.textContent = "Comparing with the hits…";
+    await tick();
+    let h;
+    try { h = runHit(r); }
+    catch (e) {
+      console.error(e);
+      out.innerHTML = `<p class="error">Sorry, the hit test ran into a problem with this song. (${esc(e && e.message ? e.message : e)})</p>`;
+      btn.disabled = false; btn.textContent = "Try the hit test again";
+      return;
+    }
+    r.hit = h;
+    btn.disabled = false; btn.textContent = "Run hit test again";
+    const s = h.score;
+    const verdict = s >= 85 ? "Sounds like a hit!" : s >= 70 ? "Real hit potential. Just a few tweaks away."
+      : s >= 50 ? "Good bones. A few changes would help a lot." : "Not hit-shaped yet, but every hit started as a draft.";
+    const mark = { good: "✓", add: "+", remove: "−", change: "~" };
+    const group = (kind, title) => {
+      const list = h.items.filter((i) => i.kind === kind).sort((a, b) => b.w * (1 - b.s) - a.w * (1 - a.s));
+      if (!list.length) return "";
+      return `<div class="hit-group">${title}</div>` + list.map((i) => `
+        <div class="hit-item"><b><span class="hit-mark">${mark[kind]}</span>${esc(i.title)}</b>
+          <p>${esc(i.text)}</p>
+          ${i.t != null && r.file ? `<div class="chips"><button type="button" class="chip" data-t="${i.t.toFixed(2)}">Hear it at ${fmtTime(i.t)}</button></div>` : ""}
+        </div>`).join("");
+    };
+    const fixes = h.items.filter((i) => i.kind !== "good").length;
+    out.innerHTML = `
+      <div class="hit-score"><div class="hit-num">${s}<small> / 100</small></div><div class="verdict" style="margin:0">${verdict}</div></div>
+      <div class="hit-meter"><div style="width:${s}%"></div></div>
+      <div class="note">Compared with big ${esc(h.topStyle || h.who)} hits.${h.short ? " This is a short clip, so length and how often the chorus repeats weren't judged." : ""}
+        ${fixes ? `${fixes} suggestion${fixes > 1 ? "s" : ""} below, most important first.` : "Nothing to change!"}</div>
+      ${group("add", HIT_WORDS.add)}
+      ${group("remove", HIT_WORDS.remove)}
+      ${group("change", HIT_WORDS.change)}
+      ${group("good", "Already hit-ready")}
+      <p class="note" style="margin-top:14px">Based on what popular songs in this genre usually have in common. It's a guide, not a rule. Plenty of hits break these on purpose!${r.scrub ? "" : " Run the deep scrub test first and this will also check for glitches."}</p>`;
+    out.querySelectorAll(".chip").forEach((c) => (c.onclick = () => { if (seekTo) seekTo(Math.max(0, +c.dataset.t - 1)); }));
   }
 
   // ---------- waveform + player ----------
@@ -1425,6 +1675,7 @@
   window.__analyzeBuffer = analyze;
   window.__scrub = (r) => runScrub(r || window.__lastResult, () => {});
   window.__startScrub = () => startScrub(window.__lastResult);
+  window.__startHit = () => startHit(window.__lastResult);
 })();
 </script>
 </body>
